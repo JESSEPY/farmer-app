@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import vm from "node:vm";
 import ts from "typescript";
-import { parseAuthIdentifier, phoneLoginCredentials } from "../lib/auth-identifier.ts";
+import { parseAuthIdentifier, loginCredentials, phoneLoginCredentials } from "../lib/auth-identifier.ts";
 
 // Exercise the real service with a fake Supabase boundary; no network or credentials.
 function loadService(auth) {
@@ -16,14 +16,14 @@ function loadService(auth) {
     exports,
     require(name) {
       if (name === "@/lib/supabase/client") return { createClient: () => ({ auth }) };
-      if (name === "@/lib/auth-identifier") return { parseAuthIdentifier, phoneLoginCredentials };
+      if (name === "@/lib/auth-identifier") return { parseAuthIdentifier, loginCredentials, phoneLoginCredentials };
       throw new Error(`Unexpected dependency: ${name}`);
     },
   });
   return exports;
 }
 
-test("login submits internal login credentials with the existing password", async () => {
+test("phone login submits internal login credentials with the existing password", async () => {
   const calls = [];
   const user = { id: "existing-user" };
   const service = loadService({ signInWithPassword: async (request) => {
@@ -37,11 +37,12 @@ test("login submits internal login credentials with the existing password", asyn
     { email: "phone-639123456789@phone.kita-ani.invalid", password: "secret" },
   ]);
   assert.ok((await service.signIn("091234567890", "secret")).error);
-  assert.ok((await service.signIn("farmer@example.com", "secret")).error);
-  assert.equal(calls.length, 2);
+  assert.equal((await service.signIn("admin@example.com", "secret")).user, user);
+  assert.deepEqual(calls[2], { email: "admin@example.com", password: "secret" });
+  assert.equal(calls.length, 3);
 });
 
-test("phone signup needs no email and preserves role and contact metadata", async () => {
+test("phone signup uses an internal login and preserves contact metadata", async () => {
   let request;
   const service = loadService({ signUp: async (value) => {
     request = JSON.parse(JSON.stringify(value));
@@ -55,13 +56,36 @@ test("phone signup needs no email and preserves role and contact metadata", asyn
   assert.equal(result.error, null);
 });
 
-test("email signup is rejected without contacting Supabase", async () => {
+test("email signup uses the real email and omits phone metadata", async () => {
+  const calls = [];
+  const user = { id: "email-user" };
+  const service = loadService({ signUp: async (value) => {
+    calls.push(JSON.parse(JSON.stringify(value)));
+    return { data: { user, session: null }, error: null };
+  } });
+
+  const result = await service.signUp(" Farmer@Example.COM ", "secret", "farmer", "Farmer");
+
+  assert.equal(result.user, user);
+  assert.equal(result.error, null);
+  assert.deepEqual(calls, [{
+    email: "farmer@example.com",
+    password: "secret",
+    options: { data: { full_name: "Farmer", role: "farmer" } },
+  }]);
+});
+
+test("email signup can require confirmation without reporting an error", async () => {
   let calls = 0;
-  const service = loadService({ signUp: async () => { calls++; } });
+  const service = loadService({ signUp: async () => {
+    calls++;
+    return { data: { user: { id: "email-user" }, session: null }, error: null };
+  } });
   const result = await service.signUp("farmer@example.com", "secret", "farmer", "Farmer");
-  assert.ok(result.error);
-  assert.equal(result.user, null);
-  assert.equal(calls, 0);
+  assert.equal(result.error, null);
+  assert.equal(result.user.id, "email-user");
+  assert.equal(result.needsEmailConfirmation, true);
+  assert.equal(calls, 1);
 });
 
 test("confirmation misconfiguration reports administrator guidance", async () => {

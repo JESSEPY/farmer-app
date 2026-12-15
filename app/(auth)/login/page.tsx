@@ -8,7 +8,6 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { PasswordInput } from "@/components/ui/password-input";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { createClient } from "@/lib/supabase/client";
 
 export default function LoginPage() {
   const [identifier, setIdentifier] = useState("");
@@ -17,7 +16,6 @@ export default function LoginPage() {
   const [loading, setLoading] = useState(false);
   const { signIn, profile, loading: authLoading } = useAuth();
   const router = useRouter();
-  const supabase = createClient();
 
   useEffect(() => {
     if (!authLoading && profile) {
@@ -30,31 +28,20 @@ export default function LoginPage() {
     setLoading(true);
     setError("");
 
-    const { error } = await signIn(identifier, password);
+    const { error, profile: signedInProfile } = await signIn(identifier, password);
     if (error) {
       setError(error.message);
       setLoading(false);
       return;
     }
-
-    await new Promise(resolve => setTimeout(resolve, 500));
-
-    const { data: { user } } = await supabase.auth.getUser();
-    if (user) {
-      const { data: profile, error: profileError } = await supabase
-        .from("profiles")
-        .select("role")
-        .eq("id", user.id)
-        .single();
-
-      if (!profileError && profile) {
-        router.push(profile.role === "admin" ? "/admin" : profile.role === "farmer" ? "/farmer/dashboard" : "/buyer/dashboard");
-      } else {
-        router.push("/farmer/dashboard");
-      }
-    } else {
-      setError("Authentication failed. Please try again.");
+    if (!signedInProfile) {
+      setError("Your account is missing a profile. Please contact the administrator.");
+      setLoading(false);
+      return;
     }
+
+    await new Promise(resolve => setTimeout(resolve, 300));
+    router.push(signedInProfile.role === "admin" ? "/admin" : signedInProfile.role === "farmer" ? "/farmer/dashboard" : "/buyer/dashboard");
     setLoading(false);
   };
 
@@ -69,16 +56,16 @@ export default function LoginPage() {
           {error && <p className="text-sm text-red-500">{error}</p>}
           <div>
             <Input
-              type="tel"
+              type="text"
               autoComplete="username"
-              aria-label="Phone number"
-              placeholder="Phone number"
+              aria-label="Email or phone number"
+              placeholder="Email or phone number"
               value={identifier}
               onChange={(e) => setIdentifier(e.target.value)}
               required
             />
           </div>
-          <p className="text-xs text-muted-foreground">Use your registered phone number (e.g. 09123456789).</p>
+          <p className="text-xs text-muted-foreground">Use your registered email address or phone number.</p>
           <div>
             <PasswordInput
               placeholder="Password"

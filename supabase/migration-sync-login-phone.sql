@@ -1,6 +1,8 @@
 -- Atomic sync for phone usernames backed by internal email IDs. Safe to rerun.
 BEGIN;
 
+ALTER TABLE public.profiles ADD COLUMN IF NOT EXISTS phone TEXT;
+
 CREATE OR REPLACE FUNCTION public.sync_login_phone_profile()
 RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
 DECLARE login_digits TEXT;

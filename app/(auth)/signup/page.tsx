@@ -14,7 +14,8 @@ export default function SignupPage() {
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [fullName, setFullName] = useState("");
-  const [phone, setPhone] = useState("");
+  const [identifier, setIdentifier] = useState("");
+  const [success, setSuccess] = useState("");
   const [role, setRole] = useState<UserRole>("farmer");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
@@ -31,6 +32,7 @@ export default function SignupPage() {
     e.preventDefault();
     setLoading(true);
     setError("");
+    setSuccess("");
 
     if (password !== confirmPassword) {
       setError("Passwords do not match.");
@@ -38,9 +40,15 @@ export default function SignupPage() {
       return;
     }
 
-    const { error } = await signUp(phone, password, role, fullName);
+    const { error, needsEmailConfirmation } = await signUp(identifier, password, role, fullName);
     if (error) {
       setError(error.message);
+      setLoading(false);
+      return;
+    }
+
+    if (needsEmailConfirmation) {
+      setSuccess("Account created. Check your email to confirm your account, then sign in.");
       setLoading(false);
       return;
     }
@@ -58,6 +66,7 @@ export default function SignupPage() {
       <CardContent>
         <form onSubmit={handleSubmit} className="space-y-4">
           {error && <p className="text-sm text-red-500">{error}</p>}
+          {success && <p className="text-sm text-green-600">{success}</p>}
 
           <div className="grid grid-cols-2 gap-3">
             <button
@@ -98,12 +107,12 @@ export default function SignupPage() {
             />
           </div>
           <div>
-            <label htmlFor="signup-phone" className="mb-1 block text-sm">Phone number</label>
-            <Input id="signup-phone" type="tel" autoComplete="tel"
-              placeholder="09123456789" value={phone}
-              onChange={(e) => setPhone(e.target.value)} required />
+            <label htmlFor="signup-identifier" className="mb-1 block text-sm">Email or phone number</label>
+            <Input id="signup-identifier" type="text" autoComplete="username"
+              placeholder="you@example.com or 09123456789" value={identifier}
+              onChange={(e) => setIdentifier(e.target.value)} required />
             <p className="mt-1 text-xs text-muted-foreground">
-              Use your phone number and password to sign in. Buyers and sellers can also use this number to contact you.
+              Use your email or phone number and password to sign in. Phone numbers can also be used by buyers and sellers to contact you.
             </p>
           </div>
           <div>

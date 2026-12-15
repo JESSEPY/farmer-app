@@ -10,8 +10,8 @@ export interface AuthContextType {
   user: User | null;
   profile: Profile | null;
   loading: boolean;
-  signIn: (identifier: string, password: string) => Promise<{ error: Error | null }>;
-  signUp: (identifier: string, password: string, role: UserRole, fullName: string) => Promise<{ error: Error | null }>;
+  signIn: (identifier: string, password: string) => Promise<{ error: Error | null; profile: Profile | null }>;
+  signUp: (identifier: string, password: string, role: UserRole, fullName: string) => Promise<{ error: Error | null; needsEmailConfirmation?: boolean }>;
   signOut: () => Promise<void>;
   updateProfile: (updates: { full_name: string; phone: string }) => Promise<{ error: Error | null }>;
 }
@@ -49,22 +49,30 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const signIn = async (identifier: string, password: string) => {
   const { user, error } = await signInUser(identifier, password);
-  if (!error && user) {
-    const { profile } = await getCurrentUser();
+  if (error || !user) return { error: error || new Error("Authentication failed."), profile: null };
+
+  const { profile, error: profileError } = await getCurrentUser();
+  if (profileError || !profile) {
+    return {
+      error: profileError || new Error("Your account is missing a profile. Please contact the administrator."),
+      profile: null,
+    };
+  }
+  if (profile) {
     setUser(user);
     setProfile(profile);
   }
-  return { error };
+  return { error: null, profile };
 };
 
   const signUp = async (identifier: string, password: string, role: UserRole, fullName: string) => {
-  const { user, error } = await signUpUser(identifier, password, role, fullName);
+  const { user, error, needsEmailConfirmation } = await signUpUser(identifier, password, role, fullName);
   if (!error && user) {
     const { profile } = await getCurrentUser();
     setUser(user);
     setProfile(profile);
   }
-  return { error: error || null };
+  return { error: error || null, needsEmailConfirmation };
 };
 
   const updateProfile = async (updates: { full_name: string; phone: string }) => {
