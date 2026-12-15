@@ -1,39 +1,52 @@
 import { createClient } from "@/lib/supabase/client";
 import { Profile, UserRole } from "@/lib/types/auth";
 import type { User } from "@supabase/supabase-js";
-import { parseAuthIdentifier, phoneLoginCredentials } from "@/lib/auth-identifier";
+import { parseAuthIdentifier, loginCredentials } from "@/lib/auth-identifier";
 
 export async function signIn(identifier: string, password: string, supabase = createClient()): Promise<{ user: User | null; error: Error | null }> {
   let credentials;
   try {
-    credentials = phoneLoginCredentials(identifier);
+    credentials = loginCredentials(identifier);
   } catch (error) {
     return { user: null, error: error as Error };
   }
-  const { data, error } = await supabase.auth.signInWithPassword({ ...credentials, password });
-  return { user: data?.user || null, error };
+  try {
+    const { data, error } = await supabase.auth.signInWithPassword({ ...credentials, password });
+    return { user: data?.user || null, error };
+  } catch {
+    return { user: null, error: new Error("Unable to reach the authentication service. Check your connection and try again.") };
+  }
 }
 
-export async function signUp(identifier: string, password: string, role: UserRole, fullName: string, supabase = createClient()): Promise<{ user: User | null; error: Error | null }> {
+export async function signUp(identifier: string, password: string, role: UserRole, fullName: string, supabase = createClient()): Promise<{ user: User | null; error: Error | null; needsEmailConfirmation?: boolean }> {
   let credentials;
+  let phone: string | undefined;
   try {
-    credentials = phoneLoginCredentials(identifier);
+    credentials = loginCredentials(identifier);
+    try {
+      phone = parseAuthIdentifier(identifier).phone;
+    } catch {
+      // A valid email signup has no phone metadata.
+    }
   } catch (error) {
     return { user: null, error: error as Error };
   }
   const { data, error } = await supabase.auth.signUp({
     ...credentials,
     password,
-    options: { data: { full_name: fullName, role, phone: parseAuthIdentifier(identifier).phone } },
+    options: { data: { full_name: fullName, role, ...(phone ? { phone } : {}) } },
   });
 
-  // The profile row is created by the handle_new_user database trigger (from the
-  // metadata above). The internal email login must return a session with confirmations disabled.
-  if (!error && data?.user && !data.session) {
+  // Phone accounts use non-deliverable internal email identifiers and therefore
+  // must return a session immediately. Real email accounts may require confirmation.
+  if (!error && data?.user && !data.session && phone) {
     return {
       user: data.user,
       error: new Error("Account setup requires administrator assistance. Please contact the administrator before trying again."),
     };
+  }
+  if (!error && data?.user && !data.session) {
+    return { user: data.user, error: null, needsEmailConfirmation: true };
   }
   return { user: data?.user || null, error };
 }

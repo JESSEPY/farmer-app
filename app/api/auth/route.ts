@@ -39,12 +39,12 @@ export async function POST(request: NextRequest) {
     const identifier = phone || body.identifier;
     if (["signIn", "signUp"].includes(action) &&
         (typeof identifier !== "string" || typeof password !== "string" || !identifier.trim() || !password)) {
-      return NextResponse.json({ error: "Phone number and password required" }, { status: 400 });
+      return NextResponse.json({ error: "Email or phone number and password required" }, { status: 400 });
     }
 
     if (action === "signIn") {
       if (!identifier || !password) {
-        return NextResponse.json({ error: "Phone number and password required" }, { status: 400 });
+        return NextResponse.json({ error: "Email or phone number and password required" }, { status: 400 });
       }
 
       const supabase = await createClient();
@@ -68,7 +68,7 @@ export async function POST(request: NextRequest) {
 
     if (action === "signUp") {
       if (!identifier || !password || !role || typeof fullName !== "string" || !fullName.trim() || (phone != null && typeof phone !== "string")) {
-        return NextResponse.json({ error: "Phone number, password, role, and fullName required" }, { status: 400 });
+        return NextResponse.json({ error: "Email or phone number, password, role, and fullName required" }, { status: 400 });
       }
 
       if (!["farmer", "buyer"].includes(role)) {

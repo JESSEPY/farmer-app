@@ -1,6 +1,9 @@
 -- Run before deploying email-or-phone signup. Existing accounts are unchanged.
 BEGIN;
 
+-- Older databases may have been created before phone was added to profiles.
+-- The trigger below writes this column, so create it before replacing the trigger.
+ALTER TABLE public.profiles ADD COLUMN IF NOT EXISTS phone TEXT;
 ALTER TABLE public.profiles ALTER COLUMN email DROP NOT NULL;
 
 CREATE OR REPLACE FUNCTION public.handle_new_user()

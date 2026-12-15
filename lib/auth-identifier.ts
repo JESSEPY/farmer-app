@@ -3,6 +3,17 @@ export type AuthIdentifier = { phone: string };
 // Reserved, non-deliverable domain. Never change this after accounts are created.
 const LOGIN_DOMAIN = "phone.kita-ani.invalid";
 
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+/** Build Supabase credentials for either a registered email or phone number. */
+export function loginCredentials(input: string): { email: string } {
+  const value = input.trim();
+  if (EMAIL_PATTERN.test(value)) {
+    return { email: value.toLowerCase() };
+  }
+  return phoneLoginCredentials(value);
+}
+
 export function phoneLoginCredentials(input: string): { email: string } {
   const { phone } = parseAuthIdentifier(input);
   return { email: `phone-${phone.slice(1)}@${LOGIN_DOMAIN}` };
